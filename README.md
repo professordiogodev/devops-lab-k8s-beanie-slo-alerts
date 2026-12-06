@@ -2,7 +2,7 @@
 
 | | |
 |-|-|
-| **Time** | 150-180 min |
+| **Time** | 110-130 min |
 | **Cost** | free on a local cluster with 4 CPUs and 8 GB, or the cluster of the EKS lab |
 | **You need** | Docker, kubectl, helm, git, curl, Python 3 and a Kubernetes cluster with room for the stack (kind, OrbStack or Docker Desktop with at least 4 CPUs and 8 GB, or a cloud cluster) |
 
@@ -10,7 +10,7 @@
 
 1. **Fork** this repository to your own GitHub account (button at the top right).
 2. Clone **your fork** in your Ubuntu environment (WSL on Windows, your OrbStack machine on Mac).
-3. Read the lab below (the same text is in [`LAB.md`](LAB.md)) and follow the mission.
+3. Read the lab below (the same text is in [`LAB.md`](LAB.md)) and follow the mission. A word in angle brackets in a command, like `<handle>` or `<id>`, is a placeholder: replace it, brackets included, with your own value.
 4. Answer the questions in [`SUBMISSION.md`](SUBMISSION.md). Where a question asks for output, paste it in a code block. No screenshots needed.
 5. Commit and push. Open the **Actions** tab of your fork (click *I understand my workflows, go ahead and enable them* the first time). The **Lab check** shows what is still missing.
 6. When the check is green, **submit the URL of your fork** in the course platform.
@@ -22,7 +22,7 @@
 
 ## 🎬 The situation
 
-<p align="center"><img src="assets/gifs/situation.gif" width="300" alt="An error budget bar drains as failures accumulate; a burn-rate alert fires when it burns far too fast"></p>
+<p align="center"><img src="assets/gifs/situation.gif?v=fd7b2cdf" width="300" alt="An error budget bar drains as failures accumulate; a burn-rate alert fires when it burns far too fast"></p>
 
 Welcome. This is a long walk, so here is the map before the first step.
 
@@ -34,14 +34,14 @@ Take your time, read each Think box, and stop to look at the graph after every P
 
 > [!IMPORTANT]
 > **Your mission**
-> - Install the Prometheus stack (Prometheus, Alertmanager, Grafana) with Helm, with values you write
+> - Install the Prometheus stack (Prometheus, Alertmanager, Grafana) with Helm, with the values provided
 > - Make Prometheus find and scrape all five services with a ServiceMonitor
-> - Build a RED dashboard (Rate, Errors, Duration) and load it as code
+> - Load a RED dashboard (Rate, Errors, Duration) as code, read its three queries and change one
 > - Write the SLO as recording rules and a two-window burn-rate alert
 > - Route the alert to a receiver, then break menu and watch it fire and arrive
 > - Tear everything down and prove it
 
-**Time:** 150-180 min | **Cost:** free on a local cluster with 4 CPUs and 8 GB (the stack is hungry) | **You need:** Docker, `kubectl`, `helm`, git, curl, Python 3 and a Kubernetes cluster with room for it (kind, OrbStack or Docker Desktop, or the cluster of the EKS lab).
+**Time:** 110-130 min | **Cost:** free on a local cluster with 4 CPUs and 8 GB (the stack is hungry) | **You need:** Docker, `kubectl`, `helm`, git, curl, Python 3 and a Kubernetes cluster with room for it (kind, OrbStack or Docker Desktop, or the cluster of the EKS lab).
 
 <p align="center"><img src="assets/divider.svg" alt="" width="100%"></p>
 
@@ -55,6 +55,9 @@ kubectl apply -f k8s/base/ -f monitoring/00-namespace.yaml
 kubectl apply -f load/traffic.yaml -f monitoring/alert-sink.yaml
 kubectl get pods -A | grep -E 'beanie|monitoring'
 ```
+
+> [!NOTE]
+> **Using the cluster of the EKS lab?** Its nodes cannot use an image from your laptop. Run `BEANIE_IMAGE=<account id>.dkr.ecr.us-east-1.amazonaws.com/beanie-eks-<handle>:0.1.0 ./setup.sh` (the image you pushed there), and replace `image: beanie:0.1.0` in `k8s/base/*.yaml` with the same address before you apply them (`sed -i 's#image: beanie:0.1.0#image: ADDRESS#' k8s/base/*.yaml`). Two 2-CPU nodes are enough for this lab.
 
 You get Beanie (with failure injection switched on, a lab-only setting), a **traffic generator** that sends about five requests a second (without traffic there is nothing to measure) and **alert-sink**, a tiny receiver that prints every notification it gets. It stands in for Slack or PagerDuty. Read the three files in `k8s/base/gateway.yaml`, `load/traffic.yaml.tpl` and `monitoring/alert-sink.yaml.tpl`.
 
@@ -72,9 +75,9 @@ curl -s localhost:8000/metrics | grep -E '^beanie_http_requests_total' | head
 
 ## Part 1 - Install the stack
 
-<p align="center"><img src="assets/gifs/recon.gif" width="640" alt="Terminal: Beanie&#x27;s five Deployments, the traffic generator and the alert receiver are running, and the gateway already exposes its request counter"></p>
+<p align="center"><img src="assets/gifs/recon.gif?v=6ebfe8b3" width="640" alt="Terminal: Beanie&#x27;s five Deployments, the traffic generator and the alert receiver are running, and the gateway already exposes its request counter"></p>
 
-Write `monitoring/values.yaml` (the comments tell you what it must contain), then:
+`monitoring/values.yaml` is already written for you: read it (what does each block do?), then install:
 
 ```bash
 helm repo add prometheus-community https://prometheus-community.github.io/helm-charts
@@ -94,7 +97,33 @@ Two settings in the values deserve a note. `serviceMonitorSelectorNilUsesHelmVal
 
 ## Part 2 - Make Prometheus scrape Beanie
 
-Write `monitoring/beanie-servicemonitor.yaml` (see its comments) and apply it. Open **Status > Targets**. All Beanie targets should be `UP`. If there are none: does the ServiceMonitor's `namespaceSelector` and `selector` match? Does the port **name** match the Service's port name?
+Write `monitoring/beanie-servicemonitor.yaml` (see its comments) and apply it.
+
+<details>
+<summary>Show the shape of a ServiceMonitor, and the label you need</summary>
+
+A ServiceMonitor says "scrape the Services that match this selector, on this port". The five Beanie Services have **no labels yet**, so first give them one: in each `Service` of `k8s/base/*.yaml` add `labels: {part-of: beanie}` under `metadata`, and apply the folder again (`kubectl apply -f k8s/base/`). Then:
+
+```yaml
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: beanie
+  namespace: monitoring
+spec:
+  namespaceSelector:
+    matchNames: [beanie]          # the Services live in the namespace beanie
+  selector:
+    matchLabels:
+      part-of: beanie             # the label you just added
+  endpoints:
+    - port: http                  # the NAME of the Service port, not the number
+      path: /metrics
+      interval: 15s
+      # one more option, so the application's own `service` label is kept: find it in the section below
+```
+
+</details> Open **Status > Targets**. All Beanie targets should be `UP`. If there are none: does the ServiceMonitor's `namespaceSelector` and `selector` match? Does the port **name** match the Service's port name?
 
 Then run this query:
 
@@ -106,7 +135,7 @@ It must show five services. If you see `exported_service` instead of `service`, 
 
 <p align="center"><img src="assets/divider.svg" alt="" width="100%"></p>
 
-## Part 3 - RED, the dashboard
+## Part 3 - RED, the dashboard (provided)
 
 For every request-driven service, ask three questions: **R**ate (how busy?), **E**rrors (how many fail?) and **D**uration (how slow?). Open Grafana:
 
@@ -114,13 +143,13 @@ For every request-driven service, ask three questions: **R**ate (how busy?), **E
 kubectl port-forward -n monitoring svc/kube-prometheus-stack-grafana 3000:80
 ```
 
-Log in as `admin` with the password from your values. Build a dashboard with three panels:
+Log in as `admin` with the password from your values. The dashboard is already written (`dashboards/beanie-red.json`) and has three panels:
 
 1. **Rate:** `sum by (service) (rate(beanie_http_requests_total[5m]))`
 2. **Errors:** the ratio of 5xx requests to all requests, per service
 3. **Duration:** the 95th percentile from the histogram, `histogram_quantile(0.95, sum by (le, service) (rate(beanie_http_request_duration_seconds_bucket[5m])))`
 
-Export it (Share > Export > JSON) to `dashboards/beanie-red.json` and load it **as code**, so that it survives a reinstall (the instructions are in `dashboards/README.md`). The stack's Grafana has a sidecar that watches for ConfigMaps with the label `grafana_dashboard=1`.
+Load it **as code**, so that it survives a reinstall (the instructions are in `dashboards/README.md`): a ConfigMap labelled `grafana_dashboard=1` in the namespace `monitoring`, which the stack's Grafana sidecar watches. Open the dashboard (Dashboards > Beanie RED), then **edit one panel** (for example the Errors panel: show only the `gateway`), and note how you would save the change back into the JSON file in git.
 
 > [!NOTE]
 > **Think** Why a percentile and not the average? Imagine 99 requests of 50 ms and one of 10 seconds. What does the average say, what does p95 say, and what does p99 say?
@@ -184,7 +213,7 @@ Write down the time at which you broke it, the time the alert went `pending`, `f
 
 ## Part 7 - Prove it
 
-<p align="center"><img src="assets/gifs/verify.gif" width="640" alt="Terminal: the checker passes 14 of 14: the dashboard exists, menu is broken on purpose, the BeanieGatewayFastBurn alert fires after 100 seconds and the notification reaches the receiver"></p>
+<p align="center"><img src="assets/gifs/verify.gif?v=4c50f0bf" width="640" alt="Terminal: the checker passes 14 of 14: the dashboard exists, menu is broken on purpose, the BeanieGatewayFastBurn alert fires after 100 seconds and the notification reaches the receiver"></p>
 
 ```bash
 ./verify.sh
@@ -207,7 +236,7 @@ It checks the stack, the scrape targets, the labels, your rules and your alert, 
 <!-- teardown:start (generated by labs.py, do not edit) -->
 ## Tear down (mandatory)
 
-<p align="center"><img src="assets/gifs/teardown.gif" width="640" alt="Terminal: teardown removes both namespaces and the monitoring CRDs, then verify-teardown prints TEARDOWN VERIFIED 4 of 4"></p>
+<p align="center"><img src="assets/gifs/teardown.gif?v=880ed054" width="640" alt="Terminal: teardown removes both namespaces and the monitoring CRDs, then verify-teardown prints TEARDOWN VERIFIED 4 of 4"></p>
 
 Resources left behind cost money, keep doors open and pollute the next lab. Removing what you created is part of the job, so it is part of the submission: **you must prove it is gone**.
 
@@ -231,8 +260,8 @@ Answer the questions in `SUBMISSION.md` in **your fork** (paste output in code b
 
 **Files to commit**
 
-- `monitoring/values.yaml`: Helm values for the stack
-- `monitoring/beanie-servicemonitor.yaml`, `monitoring/slo-rules.yaml`, `monitoring/alertmanager-config.yaml`
+- `monitoring/values.yaml` and `dashboards/beanie-red.json` (provided, keep them in your fork)
+- `monitoring/beanie-servicemonitor.yaml` and `monitoring/slo-rules.yaml`
 - `dashboards/beanie-red.json`: your dashboard, exported from Grafana
 
 **Questions to answer**

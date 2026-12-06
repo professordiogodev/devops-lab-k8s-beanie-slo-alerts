@@ -4,8 +4,8 @@ Fork URL: <!-- paste the URL of your fork here -->
 
 ## Files to commit
 
-- [ ] `monitoring/values.yaml`: Helm values for the stack
-- [ ] `monitoring/beanie-servicemonitor.yaml`, `monitoring/slo-rules.yaml`, `monitoring/alertmanager-config.yaml`
+- [ ] `monitoring/values.yaml` and `dashboards/beanie-red.json` (provided, keep them in your fork)
+- [ ] `monitoring/beanie-servicemonitor.yaml` and `monitoring/slo-rules.yaml`
 - [ ] `dashboards/beanie-red.json`: your dashboard, exported from Grafana
 
 ## Questions
