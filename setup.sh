@@ -2,6 +2,7 @@
 # Gets Beanie, builds its image and makes it available to your local cluster. Run: ./setup.sh
 # Using an image that already exists (for example in a registry)?  BEANIE_IMAGE=registry/beanie:0.1.0 ./setup.sh
 set -u
+if [ "$(id -u)" -eq 0 ] && [ -n "${SUDO_USER:-}" ]; then echo "Run this without sudo: ./setup.sh (with sudo, the files it creates belong to root). If Docker says permission denied: sudo usermod -aG docker \$USER, then log in again." >&2; exit 1; fi
 cd "$(dirname "$0")"
 for c in kubectl helm git curl python3; do command -v "$c" >/dev/null || { echo "MISSING: $c"; exit 1; }; done
 kubectl cluster-info >/dev/null 2>&1 || { echo "kubectl cannot reach a cluster. Start kind, OrbStack or Docker Desktop Kubernetes and check: kubectl get nodes"; exit 1; }

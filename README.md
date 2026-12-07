@@ -56,6 +56,8 @@ kubectl apply -f load/traffic.yaml -f monitoring/alert-sink.yaml
 kubectl get pods -A | grep -E 'beanie|monitoring'
 ```
 
+Run it **without** `sudo`.
+
 > [!NOTE]
 > **Using the cluster of the EKS lab?** Its nodes cannot use an image from your laptop. Run `BEANIE_IMAGE=<account id>.dkr.ecr.us-east-1.amazonaws.com/beanie-eks-<handle>:0.1.0 ./setup.sh` (the image you pushed there), and replace `image: beanie:0.1.0` in `k8s/base/*.yaml` with the same address before you apply them (`sed -i 's#image: beanie:0.1.0#image: ADDRESS#' k8s/base/*.yaml`). Two 2-CPU nodes are enough for this lab.
 
