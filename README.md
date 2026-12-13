@@ -6,6 +6,9 @@
 | **Cost** | free on a local cluster with 4 CPUs and 8 GB, or the cluster of the EKS lab |
 | **You need** | Docker, kubectl, helm, git, curl, Python 3 and a Kubernetes cluster with room for the stack (kind, OrbStack or Docker Desktop with at least 4 CPUs and 8 GB, or a cloud cluster) |
 
+> [!TIP]
+> **Read this the day before:** [`before.pdf`](before.pdf) is one page with the problem, the steps, the key ideas and the traps of this lab. It takes five minutes.
+
 ## How this lab works
 
 1. **Fork** this repository to your own GitHub account (button at the top right).
@@ -22,7 +25,7 @@
 
 ## 🎬 The situation
 
-<p align="center"><img src="assets/gifs/situation.gif?v=fd7b2cdf" width="300" alt="An error budget bar drains as failures accumulate; a burn-rate alert fires when it burns far too fast"></p>
+<p align="center"><img src="assets/gifs/situation.gif?v=b28952eb" width="300" alt="An error budget bar drains as failures accumulate; a burn-rate alert fires when it burns far too fast"></p>
 
 Welcome. This is a long walk, so here is the map before the first step.
 

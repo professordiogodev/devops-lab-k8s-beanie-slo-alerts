@@ -68,12 +68,28 @@ def prom_query(base, q):
 
 print("kubectl context: " + k("config", "current-context")[1].strip())
 print("== The stack ==")
+STACK = ("prometheus-kube-prometheus-stack", "alertmanager-kube-prometheus-stack", "kube-prometheus-stack-grafana")
+
+
+def pod_ready(p):
+    cs = p["status"].get("containerStatuses") or []
+    return p["status"].get("phase") == "Running" and bool(cs) and all(c.get("ready") for c in cs)
+
+
+def stack_ready():
+    ps = (kj("get", "pods", "-n", "monitoring") or {}).get("items", [])
+    return all(any(n in p["metadata"]["name"] and pod_ready(p) for p in ps) for n in STACK)
+
+
+# Prometheus and Alertmanager start a minute or two after `helm install` returns: wait for them instead of failing
+wait_for(stack_ready, 300)
 pods = (kj("get", "pods", "-n", "monitoring") or {}).get("items", [])
-check("Prometheus, Alertmanager and Grafana pods are running in the namespace monitoring", all(any(n in p["metadata"]["name"] and p["status"].get("phase") == "Running" for p in pods) for n in ("prometheus-kube-prometheus-stack", "alertmanager-kube-prometheus-stack", "kube-prometheus-stack-grafana")), "helm install kube-prometheus-stack ... -n monitoring")
+check("Prometheus, Alertmanager and Grafana pods are running and ready in the namespace monitoring", stack_ready(), "helm install kube-prometheus-stack ... -n monitoring, then wait for kubectl get pods -n monitoring to show everything Running")
 check("the alert receiver (alert-sink) is running", any("alert-sink" in p["metadata"]["name"] and p["status"].get("phase") == "Running" for p in pods))
 beanie = (kj("get", "deployments", "-n", "beanie") or {}).get("items", [])
 check("Beanie (five Deployments) and the traffic generator are running", {d["metadata"]["name"] for d in beanie} >= set(SERVICES) | {"traffic"})
-if not any("prometheus-kube-prometheus-stack" in p["metadata"]["name"] for p in pods) or k("get", "svc", "kube-prometheus-stack-prometheus", "-n", "monitoring")[0] != 0:
+if not stack_ready() or k("get", "svc", "kube-prometheus-stack-prometheus", "-n", "monitoring")[0] != 0:
+    print("Nothing else can be checked until Prometheus and Alertmanager are running.")
     finish()
 pp, pbase = pf("monitoring", "svc/kube-prometheus-stack-prometheus", 9090)
 ap, abase = pf("monitoring", "svc/kube-prometheus-stack-alertmanager", 9093)
